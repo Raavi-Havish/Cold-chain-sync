@@ -1,0 +1,19 @@
+{
+  "shipment_id": "SHP-VOICE-CONFLICT",
+  "scenario": "voice_conflict",
+  "label": "Voice vs Sensor Conflict",
+  "description": "Sensor reports 4.8C with ample slack, but driver voice update states 9.6C (+4.8C delta).",
+  "origin_hub": "HUB-BLR-S",
+  "dest_hub": "HUB-HYD-N",
+  "cargo_class": "Insulin Pens (2C-8C)",
+  "sensor_temp_c": 4.8,
+  "delay_min": 10,
+  "slack_min": 65,
+  "ping_age_sec": 90,
+  "spoken_temp_c": 9.6,
+  "confidence": 0.89,
+  "transcript": "Checking rear door gauge after dock stop, temperature is 9.6 degrees C.",
+  "audio_key": "raw-voice/SHP-VOICE-CONFLICT/sample_driver_note.wav",
+  "use_transcribe": false,
+  "photo_ref": null
+}

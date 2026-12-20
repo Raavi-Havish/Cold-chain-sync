@@ -1,0 +1,19 @@
+{
+  "shipment_id": "SHP-FOG-35M",
+  "scenario": "fog_delay_35m",
+  "label": "Fog Delay (35 min)",
+  "description": "Dense highway fog adds 35 min delay leaving 15 min effective slack while reefer stays nominal at 5.4C.",
+  "origin_hub": "HUB-DELHI-N",
+  "dest_hub": "HUB-GURUGRAM-W",
+  "cargo_class": "Biologics (2C-8C)",
+  "sensor_temp_c": 5.4,
+  "delay_min": 35,
+  "slack_min": 50,
+  "ping_age_sec": 120,
+  "spoken_temp_c": 5.6,
+  "confidence": 0.92,
+  "transcript": "Fog advisory on NH-48, ETA slipping 35 minutes, reefer reading 5.6 C and stable.",
+  "audio_key": "raw-voice/SHP-FOG-35M/sample_driver_note.wav",
+  "use_transcribe": false,
+  "photo_ref": null
+}

@@ -1,0 +1,42 @@
+# AWS SAM / CloudFormation build & local config
+.aws-sam/
+samconfig.toml
+samconfig.yaml
+.sam-cache/
+
+# Python caches & artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.credentials
+aws_credentials*
+secrets.json
+secrets.yaml
+secrets.yml
+
+# Node / frontend tooling
+node_modules/
+dist/
+build/
+
+# Local audio uploads & test secrets
+*.secret.wav
+*.secret.mp3
+*.secret.m4a
+local-audio/
+tmp/
+.DS_Store
+Thumbs.db

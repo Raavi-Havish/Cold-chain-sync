@@ -1,0 +1,302 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  ColdChain-Sync (AWS Winter Hacks) - Serverless cold-chain dispatch triage and
+  human-in-the-loop dossier engine with EY Techathon 7.0 PS2 extension schema.
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: CORS allowed origin for the HttpApi and S3 presigned uploads.
+  TranscribeLanguageCode:
+    Type: String
+    Default: en-US
+    Description: Default language code for optional Amazon Transcribe jobs.
+  CostPerRunUsdEst:
+    Type: String
+    Default: '0.00042'
+    Description: Estimated base AWS compute/storage cost per dispatch run in USD.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Architectures:
+      - x86_64
+    Tracing: Active
+
+Resources:
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Ref AllowedOrigin
+            AllowedMethods:
+              - PUT
+              - HEAD
+            AllowedHeaders:
+              - '*'
+            MaxAge: 300
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireRawVoiceAudioAfter30Days
+            Status: Enabled
+            Prefix: raw-voice/
+            ExpirationInDays: 30
+
+  DossierTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: ColdChain-Sync Alerts
+
+  ColdChainApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - X-Amz-Date
+          - X-Requested-With
+        MaxAge: 300
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/ingest/
+      Handler: app.lambda_handler
+      Description: Validates events, issues presigned S3 PUT URLs, starts Step Functions, and queries dossiers.
+      Environment:
+        Variables:
+          AUDIO_BUCKET: !Ref AudioBucket
+          DOSSIER_TABLE: !Ref DossierTable
+          STATE_MACHINE_ARN: !Sub arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-dispatch
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+      Policies:
+        - Statement:
+            - Sid: AllowPresignedVoiceUpload
+              Effect: Allow
+              Action:
+                - s3:PutObject
+              Resource: !Sub ${AudioBucket.Arn}/raw-voice/*
+            - Sid: AllowStartDispatchExecution
+              Effect: Allow
+              Action:
+                - states:StartExecution
+              Resource: !Sub arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-dispatch
+            - Sid: AllowReadDossiers
+              Effect: Allow
+              Action:
+                - dynamodb:Query
+              Resource: !GetAtt DossierTable.Arn
+      Events:
+        PostEvents:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ColdChainApi
+            Path: /events
+            Method: POST
+        GetDossiers:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ColdChainApi
+            Path: /dossiers/{shipment_id}
+            Method: GET
+
+  SolverFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/solver/
+      Handler: app.lambda_handler
+      Description: Deterministic cold-chain staleness and thermal constraint solver with counterfactuals.
+
+  VoiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/voice/
+      Handler: app.lambda_handler
+      Timeout: 10
+      Description: Non-blocking driver voice branch with optional Amazon Transcribe trigger and conflict check.
+      Environment:
+        Variables:
+          AUDIO_BUCKET: !Ref AudioBucket
+          TRANSCRIBE_LANGUAGE_CODE: !Ref TranscribeLanguageCode
+      Policies:
+        - Statement:
+            - Sid: AllowReadRawVoiceAudio
+              Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:HeadObject
+              Resource: !Sub ${AudioBucket.Arn}/raw-voice/*
+            - Sid: AllowOptionalTranscribe
+              Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+                - transcribe:GetTranscriptionJob
+              Resource: '*'
+
+  FinalizeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/finalize/
+      Handler: app.lambda_handler
+      Description: Merges parallel branches, persists dossier with EY PS2 schema, and publishes SNS alerts.
+      Environment:
+        Variables:
+          DOSSIER_TABLE: !Ref DossierTable
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+          BASE_COST_USD_EST: !Ref CostPerRunUsdEst
+      Policies:
+        - Statement:
+            - Sid: AllowWriteDossier
+              Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource: !GetAtt DossierTable.Arn
+            - Sid: AllowPublishAlert
+              Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: !Ref AlertTopic
+
+  DispatchStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub ${AWS::StackName}-dispatch
+      Type: STANDARD
+      Definition:
+        Comment: ColdChain-Sync Parallel Solver + Non-Blocking Voice Dossier Pipeline
+        StartAt: ParallelEvaluation
+        States:
+          ParallelEvaluation:
+            Type: Parallel
+            ResultPath: $.branch_results
+            Next: FinalizeDossier
+            Branches:
+              - StartAt: RunSolver
+                States:
+                  RunSolver:
+                    Type: Task
+                    Resource: !GetAtt SolverFunction.Arn
+                    TimeoutSeconds: 10
+                    Retry:
+                      - ErrorEquals:
+                          - Lambda.ServiceException
+                          - Lambda.AWSLambdaException
+                          - Lambda.SdkClientException
+                          - Lambda.TooManyRequestsException
+                        IntervalSeconds: 1
+                        MaxAttempts: 2
+                        BackoffRate: 2.0
+                    End: true
+              - StartAt: RunVoice
+                States:
+                  RunVoice:
+                    Type: Task
+                    Resource: !GetAtt VoiceFunction.Arn
+                    TimeoutSeconds: 8
+                    Retry:
+                      - ErrorEquals:
+                          - States.ALL
+                        IntervalSeconds: 1
+                        MaxAttempts: 1
+                        BackoffRate: 1.0
+                    Catch:
+                      - ErrorEquals:
+                          - States.ALL
+                        ResultPath: $.voice_error
+                        Next: VoiceFallback
+                    End: true
+                  VoiceFallback:
+                    Type: Pass
+                    Parameters:
+                      branch: voice
+                      status: FALLBACK
+                      voice_flag: VOICE_UNAVAILABLE_FALLBACK
+                      flags:
+                        - VOICE_UNAVAILABLE_FALLBACK
+                      spoken_temp_c: null
+                      confidence: null
+                      transcript: ''
+                      transcribe_job_name: null
+                      transcribe_status: SKIPPED_AFTER_ERROR
+                      audio_key.$: $.audio_key
+                      error.$: $.voice_error
+                      note: Voice branch failed or timed out; dispatch continued without blocking.
+                    End: true
+          FinalizeDossier:
+            Type: Task
+            Resource: !GetAtt FinalizeFunction.Arn
+            Parameters:
+              input.$: $
+              executionArn.$: $$.Execution.Id
+            TimeoutSeconds: 10
+            End: true
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SolverFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref VoiceFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref FinalizeFunction
+      Tracing:
+        Enabled: true
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the ColdChain-Sync HTTP API
+    Value: !Sub https://${ColdChainApi}.execute-api.${AWS::Region}.amazonaws.com
+  AudioBucketName:
+    Description: Private AES-256 S3 bucket for raw voice audio uploads
+    Value: !Ref AudioBucket
+  DossierTableName:
+    Description: DynamoDB table storing replayable shipment dossiers
+    Value: !Ref DossierTable
+  AlertTopicArn:
+    Description: SNS topic ARN notified when a dossier raises any warning/breach/conflict flags
+    Value: !Ref AlertTopic
+  StateMachineArn:
+    Description: Step Functions STANDARD state machine ARN
+    Value: !Ref DispatchStateMachine

@@ -1,0 +1,1861 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ColdChain-Sync — Review-Ready Dispatch Triage</title>
+  <style>
+    :root {
+      --bg-canvas: #F8FAFC;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F1F5F9;
+      --text-primary: #0F172A;
+      --text-secondary: #334155;
+      --border: #CBD5E1;
+      --border-soft: #E2E8F0;
+      --primary: #1D4ED8;
+      --primary-hover: #1E40AF;
+      --emerald: #047857;
+      --emerald-bg: #ECFDF5;
+      --amber: #B45309;
+      --amber-bg: #FFFBEB;
+      --crimson: #B91C1C;
+      --crimson-bg: #FEF2F2;
+      --telemetry: #0369A1;
+      --telemetry-bg: #F0F9FF;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.07), 0 6px 20px rgba(15, 23, 42, 0.04);
+      --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Fixed mandatory review-ready banner */
+    .review-banner {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: var(--amber);
+      color: #FFFFFF;
+      padding: 0.65rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14);
+      font-size: 0.875rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .review-banner .banner-sub {
+      font-weight: 500;
+      font-size: 0.8125rem;
+      opacity: 0.96;
+    }
+
+    .page-shell {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 4.5rem 1.25rem 3.5rem;
+    }
+
+    @media (max-width: 640px) {
+      .page-shell { padding-top: 5.75rem; }
+    }
+
+    header.app-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .brand-block h1 {
+      margin: 0;
+      font-size: clamp(1.45rem, 2.5vw, 1.95rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+    }
+
+    .brand-tag {
+      display: inline-block;
+      margin-left: 0.5rem;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      background: var(--telemetry-bg);
+      color: var(--telemetry);
+      border: 1px solid #BAE6FD;
+      font-size: 0.72rem;
+      font-weight: 700;
+      vertical-align: middle;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .brand-block p {
+      margin: 0.25rem 0 0;
+      color: var(--text-secondary);
+      font-size: 0.9375rem;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+    }
+
+    .mode-pill.aws {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      border-color: #A7F3D0;
+    }
+
+    .mode-pill.local {
+      background: var(--telemetry-bg);
+      color: var(--telemetry);
+      border-color: #BAE6FD;
+    }
+
+    .mode-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      padding: 1.25rem;
+    }
+
+    .card-title {
+      margin: 0 0 0.85rem;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .card-subtitle {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    /* API bar */
+    .api-bar {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 0.75rem;
+      align-items: end;
+      margin-bottom: 1rem;
+    }
+
+    @media (max-width: 760px) {
+      .api-bar { grid-template-columns: 1fr; }
+    }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 0.3rem;
+    }
+
+    input[type="text"],
+    input[type="url"],
+    input[type="number"],
+    textarea {
+      width: 100%;
+      padding: 0.55rem 0.72rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 0.9rem;
+      color: var(--text-primary);
+      background: #FFFFFF;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="number"] {
+      font-variant-numeric: tabular-nums;
+    }
+
+    textarea {
+      min-height: 68px;
+      resize: vertical;
+    }
+
+    input:focus, textarea:focus, button:focus-visible {
+      outline: 3px solid rgba(29, 78, 216, 0.28);
+      outline-offset: 1px;
+      border-color: var(--primary);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      padding: 0.58rem 0.95rem;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+      white-space: nowrap;
+    }
+
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-secondary {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover { background: var(--bg-subtle); }
+
+    .btn-telemetry {
+      background: var(--telemetry-bg);
+      color: var(--telemetry);
+      border-color: #BAE6FD;
+    }
+
+    .btn-telemetry:hover { background: #E0F2FE; }
+
+    .btn-scenario {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      border-color: var(--border);
+      text-align: left;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.15rem;
+      padding: 0.65rem 0.85rem;
+      white-space: normal;
+      width: 100%;
+    }
+
+    .btn-scenario:hover {
+      border-color: var(--primary);
+      background: #EFF6FF;
+    }
+
+    .btn-scenario.active {
+      border-color: var(--primary);
+      background: #EFF6FF;
+      box-shadow: inset 0 0 0 1px var(--primary);
+    }
+
+    .btn-scenario small {
+      font-weight: 500;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .btn-mic.listening {
+      background: var(--crimson-bg);
+      color: var(--crimson);
+      border-color: #FECACA;
+    }
+
+    .scenario-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    @media (max-width: 780px) {
+      .scenario-strip { grid-template-columns: 1fr; }
+    }
+
+    /* Main split layout */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(320px, 430px) minmax(0, 1fr);
+      gap: 1.25rem;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .workspace-grid { grid-template-columns: 1fr; }
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .form-row { margin-bottom: 0.75rem; }
+
+    .divider {
+      border: 0;
+      border-top: 1px solid var(--border-soft);
+      margin: 1rem 0;
+    }
+
+    .voice-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      margin-top: 0.5rem;
+    }
+
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.46rem 0.75rem;
+      border-radius: var(--radius-sm);
+      border: 1px dashed var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .file-label:hover { border-color: var(--telemetry); color: var(--telemetry); }
+
+    .file-meta {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      margin-top: 0.35rem;
+      font-family: var(--font-mono);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.65rem;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .checkbox-row input { width: auto; }
+
+    .submit-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-top: 1rem;
+    }
+
+    /* Decision Card */
+    .decision-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-bottom: 0.9rem;
+      border-bottom: 1px solid var(--border-soft);
+      margin-bottom: 1rem;
+    }
+
+    .action-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.42rem 0.9rem;
+      border-radius: 999px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      font-family: var(--font-mono);
+    }
+
+    .action-HOLD_AT_HUB { background: var(--emerald-bg); color: var(--emerald); border: 1px solid #A7F3D0; }
+    .action-PRE_COOL_BUFF { background: var(--amber-bg); color: var(--amber); border: 1px solid #FDE68A; }
+    .action-REROUTE_ALT_LEG { background: var(--telemetry-bg); color: var(--telemetry); border: 1px solid #BAE6FD; }
+    .action-ESCALATE_MANUAL { background: var(--crimson-bg); color: var(--crimson); border: 1px solid #FECACA; }
+
+    .decision-reason {
+      margin: 0 0 1rem;
+      font-size: 0.96rem;
+      color: var(--text-primary);
+      background: var(--bg-subtle);
+      border-left: 4px solid var(--primary);
+      padding: 0.75rem 0.95rem;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.7rem;
+      margin-bottom: 1rem;
+    }
+
+    @media (max-width: 720px) {
+      .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .metric-box {
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 0.65rem 0.75rem;
+      background: #FCFDFE;
+    }
+
+    .metric-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .metric-val {
+      margin-top: 0.2rem;
+      font-size: 1.2rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .metric-val.telemetry { color: var(--telemetry); }
+    .metric-val.emerald { color: var(--emerald); }
+    .metric-val.amber { color: var(--amber); }
+    .metric-val.crimson { color: var(--crimson); }
+
+    /* Staleness decay meter */
+    .staleness-block {
+      margin-bottom: 1rem;
+    }
+
+    .staleness-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 0.35rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meter-track {
+      height: 12px;
+      border-radius: 999px;
+      background: #E2E8F0;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease, background-color 0.25s ease;
+    }
+
+    .flags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 1rem;
+      align-items: center;
+    }
+
+    .flag-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      letter-spacing: 0.02em;
+    }
+
+    .flag-safe { background: var(--emerald-bg); color: var(--emerald); border: 1px solid #A7F3D0; }
+    .flag-warn { background: var(--amber-bg); color: var(--amber); border: 1px solid #FDE68A; }
+    .flag-crit { background: var(--crimson-bg); color: var(--crimson); border: 1px solid #FECACA; }
+    .flag-info { background: var(--telemetry-bg); color: var(--telemetry); border: 1px solid #BAE6FD; }
+
+    .voice-summary {
+      padding: 0.7rem 0.85rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-soft);
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      margin-bottom: 1rem;
+    }
+
+    .voice-summary strong { color: var(--text-primary); }
+
+    /* Rejected alternatives */
+    .rejected-list {
+      display: grid;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .rejected-item {
+      display: grid;
+      grid-template-columns: 170px 1fr;
+      gap: 0.75rem;
+      align-items: start;
+      padding: 0.6rem 0.75rem;
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-sm);
+      background: #FFFFFF;
+      font-size: 0.83rem;
+    }
+
+    @media (max-width: 600px) {
+      .rejected-item { grid-template-columns: 1fr; gap: 0.25rem; }
+    }
+
+    .rejected-code {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-decoration: line-through;
+      text-decoration-color: var(--crimson);
+    }
+
+    .signoff-guard {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.7rem 0.9rem;
+      border-radius: var(--radius-md);
+      background: var(--amber-bg);
+      border: 1px solid #FDE68A;
+      color: var(--amber);
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    /* Timeline scrubber */
+    .timeline-card { margin-top: 1.25rem; }
+
+    .timeline-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .timeline-slider-wrap {
+      flex: 1 1 240px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .timeline-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .timeline-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+    }
+
+    table.timeline-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    .timeline-table th,
+    .timeline-table td {
+      padding: 0.55rem 0.7rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border-soft);
+      white-space: nowrap;
+    }
+
+    .timeline-table th {
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .timeline-table tr.active-row {
+      background: #EFF6FF;
+      font-weight: 600;
+    }
+
+    .timeline-table tbody tr {
+      cursor: pointer;
+    }
+
+    .timeline-table tbody tr:hover {
+      background: #F8FAFC;
+    }
+
+    /* AWS Proof Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.42);
+      z-index: 50;
+      display: none;
+    }
+
+    .drawer-backdrop.open { display: block; }
+
+    .proof-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(560px, 100vw);
+      background: #FFFFFF;
+      z-index: 60;
+      box-shadow: -8px 0 32px rgba(15, 23, 42, 0.2);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.22s ease;
+    }
+
+    .proof-drawer.open { transform: translateX(0); }
+
+    .drawer-header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: var(--bg-subtle);
+    }
+
+    .drawer-header h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .drawer-body {
+      padding: 1.15rem 1.25rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .proof-kv {
+      display: grid;
+      grid-template-columns: 155px 1fr;
+      gap: 0.45rem 0.75rem;
+      padding: 0.75rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-soft);
+      margin-bottom: 1rem;
+      font-size: 0.82rem;
+    }
+
+    .proof-k {
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .proof-v {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+      word-break: break-all;
+      font-variant-numeric: tabular-nums;
+    }
+
+    pre.json-view {
+      margin: 0;
+      padding: 0.85rem;
+      border-radius: var(--radius-md);
+      background: #0F172A;
+      color: #F8FAFC;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      line-height: 1.48;
+      overflow-x: auto;
+      max-height: 50vh;
+    }
+
+    .status-toast {
+      margin-top: 0.7rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--telemetry);
+      min-height: 1.2em;
+    }
+
+    .status-toast.error { color: var(--crimson); }
+    .status-toast.ok { color: var(--emerald); }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .ey-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+      margin-top: 0.75rem;
+      padding: 0.6rem 0.85rem;
+      border-radius: var(--radius-sm);
+      background: var(--telemetry-bg);
+      border: 1px solid #BAE6FD;
+      font-size: 0.78rem;
+      color: var(--telemetry);
+      font-family: var(--font-mono);
+    }
+  </style>
+</head>
+<body>
+  <div class="review-banner" role="alert" aria-live="polite">
+    <span>Review-Ready Draft - Human Sign-Off Required</span>
+    <span class="banner-sub">No auto-approve enabled. Every dossier persists signoff_required = true for operator review.</span>
+  </div>
+
+  <main class="page-shell">
+    <header class="app-header">
+      <div class="brand-block">
+        <h1>ColdChain-Sync <span class="brand-tag">AWS Winter Hacks</span></h1>
+        <p>Deterministic cold-chain dispatch triage, staleness weighting, and non-blocking voice verification with EY Techathon 7.0 PS2 schema.</p>
+      </div>
+      <div class="header-actions">
+        <span id="modePill" class="mode-pill local"><span class="mode-dot"></span><span id="modeText">Local Fallback Engine</span></span>
+        <button id="openProofBtn" type="button" class="btn btn-secondary" aria-controls="proofDrawer" aria-expanded="false">
+          AWS Proof Drawer
+        </button>
+      </div>
+    </header>
+
+    <section class="card api-bar" aria-label="API Connection">
+      <div>
+        <label for="apiUrlInput">API Base URL (optional — leave blank for local deterministic fallback)</label>
+        <input id="apiUrlInput" type="url" placeholder="https://xxxxxxxxxx.execute-api.region.amazonaws.com" autocomplete="off" />
+      </div>
+      <button id="syncDossiersBtn" type="button" class="btn btn-telemetry">Fetch Live History</button>
+      <button id="clearApiBtn" type="button" class="btn btn-secondary">Use Local Mode</button>
+    </section>
+
+    <section class="scenario-strip" aria-label="Quick Scenarios">
+      <button type="button" class="btn btn-scenario active" data-scenario="fog_delay_35m">
+        <strong>1. Fog Delay (35 min)</strong>
+        <small>Temp 5.4C, delay 35m, slack 50m &rarr; REROUTE_ALT_LEG</small>
+      </button>
+      <button type="button" class="btn btn-scenario" data-scenario="stale_ping_45m">
+        <strong>2. Stale Ping (45 min)</strong>
+        <small>Temp 6.1C, ping age 2700s &rarr; STALE_DATA + ESCALATE_MANUAL</small>
+      </button>
+      <button type="button" class="btn btn-scenario" data-scenario="voice_conflict">
+        <strong>3. Voice vs Sensor Conflict</strong>
+        <small>Sensor 4.8C vs driver 9.6C &rarr; VOICE_SENSOR_CONFLICT</small>
+      </button>
+    </section>
+
+    <div class="workspace-grid">
+      <!-- Left: Inputs -->
+      <section class="card" aria-labelledby="inputHeading">
+        <h2 id="inputHeading" class="card-title">
+          Dispatch Telemetry &amp; Voice Input
+          <span class="card-subtitle">Biologics 2.0C&ndash;8.0C</span>
+        </h2>
+
+        <form id="triageForm" novalidate>
+          <div class="form-row">
+            <label for="shipmentIdInput">Shipment ID</label>
+            <input id="shipmentIdInput" type="text" value="SHP-FOG-35M" required />
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label for="tempInput">Sensor Temp (&deg;C)</label>
+              <input id="tempInput" type="number" step="0.1" value="5.4" required />
+            </div>
+            <div>
+              <label for="pingAgeInput">Ping Age (sec)</label>
+              <input id="pingAgeInput" type="number" step="10" min="0" value="120" required />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label for="delayInput">Delay (min)</label>
+              <input id="delayInput" type="number" step="1" min="0" value="35" required />
+            </div>
+            <div>
+              <label for="slackInput">Schedule Slack (min)</label>
+              <input id="slackInput" type="number" step="1" value="50" required />
+            </div>
+          </div>
+
+          <hr class="divider" />
+
+          <h3 class="card-title" style="font-size:0.92rem; margin-bottom:0.65rem;">
+            Driver Voice Branch (Non-Blocking)
+            <span class="card-subtitle">Threshold: |&Delta;| &gt; 2.0C, conf &ge; 0.65</span>
+          </h3>
+
+          <div class="form-grid-2">
+            <div>
+              <label for="spokenTempInput">Spoken Temp (&deg;C, optional)</label>
+              <input id="spokenTempInput" type="number" step="0.1" value="5.6" placeholder="e.g. 9.6" />
+            </div>
+            <div>
+              <label for="confidenceInput">Speech Confidence (0&ndash;1)</label>
+              <input id="confidenceInput" type="number" step="0.01" min="0" max="1" value="0.92" placeholder="e.g. 0.89" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label for="transcriptInput">Driver Voice Transcript</label>
+            <textarea id="transcriptInput" placeholder="e.g. Reefer display shows 9.6 degrees C after dock unload">Fog advisory on NH-48, ETA slipping 35 minutes, reefer reading 5.6 C and stable.</textarea>
+            <div class="voice-tools">
+              <button id="micBtn" type="button" class="btn btn-secondary btn-mic">Start Web Speech</button>
+              <label class="file-label" for="wavUploadInput">Attach WAV Fixture</label>
+              <input id="wavUploadInput" type="file" accept="audio/*,.wav" class="sr-only" />
+              <button id="clearVoiceBtn" type="button" class="btn btn-secondary" style="font-size:0.78rem; padding:0.44rem 0.65rem;">Clear Voice</button>
+            </div>
+            <div id="wavMeta" class="file-meta">Audio key: raw-voice/SHP-FOG-35M/sample_driver_note.wav</div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="useTranscribeCheck" type="checkbox" />
+            <span>Trigger optional Amazon Transcribe job when API &amp; S3 WAV are configured</span>
+          </label>
+
+          <div class="submit-row">
+            <button id="runTriageBtn" type="submit" class="btn btn-primary" style="flex:1;">Run Dispatch Triage</button>
+            <button id="resetBtn" type="button" class="btn btn-secondary">Reset</button>
+          </div>
+          <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <!-- Right: Decision Card -->
+      <section class="card" aria-labelledby="decisionHeading">
+        <div class="decision-header">
+          <div>
+            <h2 id="decisionHeading" class="card-title" style="margin-bottom:0.15rem;">
+              Recommended Action (Draft)
+            </h2>
+            <span id="dossierSubtitle" class="card-subtitle">SHP-FOG-35M &bull; TS#...</span>
+          </div>
+          <span id="actionBadge" class="action-badge action-REROUTE_ALT_LEG">REROUTE_ALT_LEG</span>
+        </div>
+
+        <p id="decisionReason" class="decision-reason"></p>
+
+        <div class="metric-grid">
+          <div class="metric-box">
+            <div class="metric-label">Staleness Weight</div>
+            <div id="metricStaleness" class="metric-val telemetry">0.936</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Effective Slack</div>
+            <div id="metricSlack" class="metric-val">15.0 m</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Sensor Temp</div>
+            <div id="metricTemp" class="metric-val emerald">5.4 &deg;C</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Voice Status</div>
+            <div id="metricVoice" class="metric-val" style="font-size:0.86rem; font-family:var(--font-mono); margin-top:0.35rem;">VOICE_ALIGNED</div>
+          </div>
+        </div>
+
+        <div class="staleness-block">
+          <div class="staleness-head">
+            <span>Telemetry Freshness &mdash; exp(&minus;max(0, ping_age_sec) / 1800)</span>
+            <span id="stalenessDetail">120s age &bull; 93.6% fresh</span>
+          </div>
+          <div class="meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="94" id="stalenessTrack">
+            <div id="stalenessFill" class="meter-fill" style="width:93.6%; background:var(--emerald);"></div>
+          </div>
+        </div>
+
+        <div id="flagsRow" class="flags-row" aria-label="Active flags"></div>
+
+        <div id="voiceSummary" class="voice-summary"></div>
+
+        <h3 class="card-title" style="font-size:0.9rem; margin-bottom:0.5rem;">
+          Counterfactuals &mdash; Rejected Alternatives
+          <span class="card-subtitle">Auditable decision trail</span>
+        </h3>
+        <div id="rejectedList" class="rejected-list"></div>
+
+        <div class="signoff-guard">
+          <span>Draft status: signoff_required = true</span>
+          <span>Human operator must confirm action outside this demo</span>
+        </div>
+
+        <div id="eyStrip" class="ey-strip"></div>
+      </section>
+    </div>
+
+    <!-- Replayable Timeline Scrubber -->
+    <section class="card timeline-card" aria-labelledby="timelineHeading">
+      <div class="card-title">
+        <span id="timelineHeading">Replayable Timeline Scrubber</span>
+        <span id="timelineCounter" class="card-subtitle">Run 1 of 3</span>
+      </div>
+
+      <div class="timeline-controls">
+        <button id="prevRunBtn" type="button" class="btn btn-secondary">&larr; Prev</button>
+        <button id="playReplayBtn" type="button" class="btn btn-telemetry">Play Replay</button>
+        <button id="nextRunBtn" type="button" class="btn btn-secondary">Next &rarr;</button>
+        <div class="timeline-slider-wrap">
+          <label for="timelineSlider" class="sr-only">Timeline scrubber</label>
+          <input id="timelineSlider" type="range" min="0" max="2" value="0" step="1" />
+          <div class="timeline-ticks">
+            <span id="tickStart">Oldest run</span>
+            <span id="tickCurrent">Selected</span>
+            <span id="tickEnd">Latest run</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="timeline-table-wrap">
+        <table class="timeline-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Shipment</th>
+              <th>Scenario</th>
+              <th>Action</th>
+              <th>Temp</th>
+              <th>Slack</th>
+              <th>Weight</th>
+              <th>Voice</th>
+              <th>Flags</th>
+            </tr>
+          </thead>
+          <tbody id="timelineBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- AWS Proof Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="proofDrawer" class="proof-drawer" role="dialog" aria-modal="true" aria-labelledby="proofDrawerTitle" aria-hidden="true">
+    <div class="drawer-header">
+      <h2 id="proofDrawerTitle">AWS Proof Drawer</h2>
+      <div style="display:flex; gap:0.5rem;">
+        <button id="copyJsonBtn" type="button" class="btn btn-secondary" style="font-size:0.78rem; padding:0.4rem 0.7rem;">Copy JSON</button>
+        <button id="closeProofBtn" type="button" class="btn btn-secondary" style="font-size:0.78rem; padding:0.4rem 0.7rem;">Close</button>
+      </div>
+    </div>
+    <div class="drawer-body">
+      <div id="proofKv" class="proof-kv"></div>
+      <label for="proofJsonPre" style="margin-bottom:0.4rem;">Raw Dossier JSON (incl. ey_extension_schema)</label>
+      <pre id="proofJsonPre" class="json-view"></pre>
+    </div>
+  </aside>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const ALL_ACTIONS = ["ESCALATE_MANUAL", "REROUTE_ALT_LEG", "PRE_COOL_BUFF", "HOLD_AT_HUB"];
+      const TEMP_MIN_C = 2.0;
+      const TEMP_MAX_C = 8.0;
+      const PRE_COOL_HIGH_C = 6.2;
+      const PRE_COOL_LOW_C = 2.8;
+      const STALE_THRESHOLD_SEC = 1800.0;
+      const REROUTE_SLACK_THRESHOLD_MIN = 20.0;
+      const STALE_CRITICAL_SLACK_MIN = 15.0;
+      const LOW_CONF_THRESHOLD = 0.65;
+      const CONFLICT_DELTA_C = 2.0;
+      const BASE_COST_USD = 0.00042;
+      const TRANSCRIBE_COST_USD = 0.006;
+
+      const SCENARIOS = {
+        fog_delay_35m: {
+          shipment_id: "SHP-FOG-35M",
+          scenario: "fog_delay_35m",
+          sensor_temp_c: 5.4,
+          delay_min: 35,
+          slack_min: 50,
+          ping_age_sec: 120,
+          spoken_temp_c: 5.6,
+          confidence: 0.92,
+          transcript: "Fog advisory on NH-48, ETA slipping 35 minutes, reefer reading 5.6 C and stable.",
+          audio_key: "raw-voice/SHP-FOG-35M/sample_driver_note.wav",
+          use_transcribe: false
+        },
+        stale_ping_45m: {
+          shipment_id: "SHP-STALE-45M",
+          scenario: "stale_ping_45m",
+          sensor_temp_c: 6.1,
+          delay_min: 20,
+          slack_min: 32,
+          ping_age_sec: 2700,
+          spoken_temp_c: null,
+          confidence: null,
+          transcript: "",
+          audio_key: null,
+          use_transcribe: false
+        },
+        voice_conflict: {
+          shipment_id: "SHP-VOICE-CONFLICT",
+          scenario: "voice_conflict",
+          sensor_temp_c: 4.8,
+          delay_min: 10,
+          slack_min: 65,
+          ping_age_sec: 90,
+          spoken_temp_c: 9.6,
+          confidence: 0.89,
+          transcript: "Checking rear door gauge after dock stop, temperature is 9.6 degrees C.",
+          audio_key: "raw-voice/SHP-VOICE-CONFLICT/sample_driver_note.wav",
+          use_transcribe: false
+        }
+      };
+
+      const state = {
+        history: [],
+        selectedIndex: 0,
+        activeScenario: "fog_delay_35m",
+        selectedFile: null,
+        replayTimer: null,
+        recognition: null,
+        listening: false
+      };
+
+      // --- DOM refs ---
+      const el = (id) => document.getElementById(id);
+      const apiUrlInput = el("apiUrlInput");
+      const modePill = el("modePill");
+      const modeText = el("modeText");
+      const shipmentIdInput = el("shipmentIdInput");
+      const tempInput = el("tempInput");
+      const pingAgeInput = el("pingAgeInput");
+      const delayInput = el("delayInput");
+      const slackInput = el("slackInput");
+      const spokenTempInput = el("spokenTempInput");
+      const confidenceInput = el("confidenceInput");
+      const transcriptInput = el("transcriptInput");
+      const wavUploadInput = el("wavUploadInput");
+      const wavMeta = el("wavMeta");
+      const useTranscribeCheck = el("useTranscribeCheck");
+      const statusToast = el("statusToast");
+      const timelineSlider = el("timelineSlider");
+      const timelineBody = el("timelineBody");
+      const timelineCounter = el("timelineCounter");
+      const proofDrawer = el("proofDrawer");
+      const drawerBackdrop = el("drawerBackdrop");
+      const openProofBtn = el("openProofBtn");
+      const closeProofBtn = el("closeProofBtn");
+      const copyJsonBtn = el("copyJsonBtn");
+      const micBtn = el("micBtn");
+      const playReplayBtn = el("playReplayBtn");
+
+      // --- Deterministic solver (matches lambdas/solver/app.py) ---
+      function solveDispatch(payload) {
+        const sensorTemp = Number(payload.sensor_temp_c);
+        const delayMin = Number(payload.delay_min);
+        const slackMin = Number(payload.slack_min);
+        const pingAgeSec = Number(payload.ping_age_sec);
+
+        const stalenessWeight = Math.exp(-Math.max(0, pingAgeSec) / STALE_THRESHOLD_SEC);
+        const effectiveSlackMin = slackMin - delayMin;
+        const slackMargin = Math.round(effectiveSlackMin * 100) / 100;
+
+        const flags = [];
+        if (pingAgeSec >= STALE_THRESHOLD_SEC) flags.push("STALE_DATA");
+        if (sensorTemp < TEMP_MIN_C || sensorTemp > TEMP_MAX_C) flags.push("THERMAL_BREACH");
+
+        const isStale = flags.includes("STALE_DATA");
+        const isBreach = flags.includes("THERMAL_BREACH");
+        const isThermalWarning = sensorTemp >= PRE_COOL_HIGH_C || sensorTemp <= PRE_COOL_LOW_C;
+
+        let action, reason;
+        if (isBreach) {
+          action = "ESCALATE_MANUAL";
+          reason = `Sensor temperature ${sensorTemp.toFixed(1)}C is outside safe 2.0C-8.0C biologics range; manual QA escalation required before continuing transit.`;
+        } else if (isStale && effectiveSlackMin <= STALE_CRITICAL_SLACK_MIN) {
+          action = "ESCALATE_MANUAL";
+          reason = `Telemetry is stale (${Math.round(pingAgeSec)}s old, weight ${stalenessWeight.toFixed(3)}) and effective slack is only ${effectiveSlackMin.toFixed(1)} min; manual verification required.`;
+        } else if (effectiveSlackMin < 0) {
+          action = "ESCALATE_MANUAL";
+          reason = `Delay (${delayMin.toFixed(1)} min) exceeds available slack (${slackMin.toFixed(1)} min), leaving negative slack (${effectiveSlackMin.toFixed(1)} min); manual dispatch override required.`;
+        } else if (effectiveSlackMin <= REROUTE_SLACK_THRESHOLD_MIN) {
+          action = "REROUTE_ALT_LEG";
+          reason = `Effective slack narrowed to ${effectiveSlackMin.toFixed(1)} min after ${delayMin.toFixed(1)} min delay while temperature remains in-band (${sensorTemp.toFixed(1)}C); reroute via faster alternate leg.`;
+        } else if (isThermalWarning || isStale) {
+          action = "PRE_COOL_BUFF";
+          reason = isStale
+            ? `Telemetry is stale (${Math.round(pingAgeSec)}s old, weight ${stalenessWeight.toFixed(3)}) with ${effectiveSlackMin.toFixed(1)} min slack; stage pre-cool thermal buffer while awaiting fresh ping.`
+            : `Temperature (${sensorTemp.toFixed(1)}C) is near 2.0C-8.0C boundary with ${effectiveSlackMin.toFixed(1)} min slack; apply pre-cool buffer to preserve margin.`;
+        } else {
+          action = "HOLD_AT_HUB";
+          reason = `Temperature is nominal (${sensorTemp.toFixed(1)}C), telemetry is fresh (${Math.round(pingAgeSec)}s old, weight ${stalenessWeight.toFixed(3)}), and slack margin is ${effectiveSlackMin.toFixed(1)} min; safe to hold scheduled hub staging.`;
+        }
+
+        const rejectionReasons = {
+          ESCALATE_MANUAL: action !== "ESCALATE_MANUAL"
+            ? "Avoided unnecessary escalation because cargo remains within thermal bounds with controllable risk."
+            : "",
+          REROUTE_ALT_LEG: action === "ESCALATE_MANUAL"
+            ? "Manual escalation supersedes rerouting due to hard breach or unrecoverable margin."
+            : `Current effective slack (${effectiveSlackMin.toFixed(1)} min) does not require reroute cost.`,
+          PRE_COOL_BUFF: action === "ESCALATE_MANUAL"
+            ? "Hard escalation takes priority over passive pre-cool buffering."
+            : action === "REROUTE_ALT_LEG"
+              ? `Tight slack (${effectiveSlackMin.toFixed(1)} min) leaves insufficient dwell time for hub pre-cooling.`
+              : `In-band temperature (${sensorTemp.toFixed(1)}C) and fresh telemetry need no extra buffer.`,
+          HOLD_AT_HUB: action === "ESCALATE_MANUAL"
+            ? "Unsafe to hold at hub given active thermal breach, stale critical ping, or negative slack."
+            : action === "REROUTE_ALT_LEG"
+              ? `Holding would exhaust the remaining ${effectiveSlackMin.toFixed(1)} min slack.`
+              : "Holding without thermal buffering risks drifting outside 2.0C-8.0C or masking stale data."
+        };
+
+        const rejected_actions = ALL_ACTIONS
+          .filter((a) => a !== action)
+          .map((a) => ({ action: a, reason: rejectionReasons[a] }));
+
+        return {
+          branch: "solver",
+          status: "OK",
+          sensor_temp_c: Math.round(sensorTemp * 100) / 100,
+          delay_min: Math.round(delayMin * 100) / 100,
+          slack_min: Math.round(slackMin * 100) / 100,
+          ping_age_sec: Math.round(pingAgeSec * 10) / 10,
+          staleness_weight: Math.round(stalenessWeight * 10000) / 10000,
+          effective_slack_min: Math.round(effectiveSlackMin * 100) / 100,
+          slack_margin: slackMargin,
+          flags,
+          action,
+          reason,
+          rejected_actions
+        };
+      }
+
+      function extractTempFromTranscript(text) {
+        if (!text) return null;
+        const re = /(?:temp(?:erature)?|reading|reefer|box|at|is)?\s*(-?\d+(?:\.\d+)?)\s*(?:°\s*c|degrees?\s*c(?:elsius)?|deg\s*c|c\b|degrees?\b)/i;
+        const match = text.match(re);
+        return match ? Number(match[1]) : null;
+      }
+
+      // --- Voice branch (matches lambdas/voice/app.py) ---
+      function evaluateVoice(payload) {
+        const sensorTemp = payload.sensor_temp_c !== null && payload.sensor_temp_c !== "" ? Number(payload.sensor_temp_c) : null;
+        const transcript = String(payload.transcript || "").trim();
+        let spokenTemp = payload.spoken_temp_c !== null && payload.spoken_temp_c !== "" && !Number.isNaN(Number(payload.spoken_temp_c))
+          ? Number(payload.spoken_temp_c)
+          : null;
+        const confidence = payload.confidence !== null && payload.confidence !== "" && !Number.isNaN(Number(payload.confidence))
+          ? Number(payload.confidence)
+          : null;
+        const audioKey = payload.audio_key || null;
+
+        if (spokenTemp === null && transcript) {
+          spokenTemp = extractTempFromTranscript(transcript);
+        }
+
+        const hasAnyVoice = Boolean(audioKey || transcript || spokenTemp !== null);
+        const flags = [];
+        let voiceFlag;
+        let tempDelta = null;
+        let note;
+
+        if (!hasAnyVoice) {
+          voiceFlag = "NO_AUDIO";
+          note = "No driver voice audio or transcript supplied; dispatch relies on IoT telemetry only.";
+        } else if (confidence === null || confidence < LOW_CONF_THRESHOLD || spokenTemp === null) {
+          voiceFlag = "LOW_CONFIDENCE_SPEECH";
+          flags.push(voiceFlag);
+          note = spokenTemp === null
+            ? "Voice input present, but no temperature reading could be extracted reliably."
+            : `Speech recognition confidence (${confidence !== null ? confidence : "missing"}) is below 0.65 threshold; verify spoken temperature manually.`;
+        } else {
+          if (sensorTemp !== null) tempDelta = Math.round(Math.abs(spokenTemp - sensorTemp) * 100) / 100;
+          if (tempDelta !== null && tempDelta > CONFLICT_DELTA_C) {
+            voiceFlag = "VOICE_SENSOR_CONFLICT";
+            flags.push(voiceFlag);
+            note = `Driver reported ${spokenTemp.toFixed(1)}C while sensor reports ${sensorTemp.toFixed(1)}C (delta ${tempDelta.toFixed(1)}C > 2.0C limit); manual check required.`;
+          } else {
+            voiceFlag = "VOICE_ALIGNED";
+            note = `Driver voice reading (${spokenTemp.toFixed(1)}C, conf ${confidence.toFixed(2)}) aligns with sensor telemetry (${sensorTemp.toFixed(1)}C).`;
+          }
+        }
+
+        return {
+          branch: "voice",
+          status: "OK",
+          voice_flag: voiceFlag,
+          flags,
+          spoken_temp_c: spokenTemp !== null ? Math.round(spokenTemp * 100) / 100 : null,
+          sensor_temp_c: sensorTemp !== null ? Math.round(sensorTemp * 100) / 100 : null,
+          temp_delta_c: tempDelta,
+          confidence: confidence !== null ? Math.round(confidence * 1000) / 1000 : null,
+          transcript,
+          audio_key: audioKey,
+          transcribe_job_name: null,
+          transcribe_status: payload.use_transcribe ? "LOCAL_FALLBACK_SKIPPED" : "NOT_REQUESTED",
+          note
+        };
+      }
+
+      // --- Finalize dossier locally (matches lambdas/finalize/app.py) ---
+      function buildLocalDossier(payload, offsetMs) {
+        const startPerf = performance.now();
+        const nowMs = Date.now() - (offsetMs || 0);
+        const runId = Math.random().toString(16).slice(2, 14);
+        const solver = solveDispatch(payload);
+        const voice = evaluateVoice(payload);
+        const flags = Array.from(new Set([...solver.flags, ...voice.flags]));
+        const latencyMs = Math.max(1, Math.round(performance.now() - startPerf + 18));
+        const costEst = Number((BASE_COST_USD + (payload.use_transcribe ? TRANSCRIBE_COST_USD : 0)).toFixed(6));
+
+        return {
+          PK: `SHIPMENT#${payload.shipment_id}`,
+          SK: `TS#${nowMs}#${runId}`,
+          shipment_id: payload.shipment_id,
+          run_id: runId,
+          timestamp_ms: nowMs,
+          created_at_iso: new Date(nowMs).toISOString(),
+          scenario: payload.scenario || "custom",
+          signoff_required: true,
+          review_status: "REVIEW_READY_DRAFT",
+          action: solver.action,
+          reason: solver.reason,
+          staleness_weight: solver.staleness_weight,
+          effective_slack_min: solver.effective_slack_min,
+          slack_margin: solver.slack_margin,
+          rejected_actions: solver.rejected_actions,
+          flags,
+          voice_flag: voice.voice_flag,
+          audio_key: voice.audio_key,
+          executionArn: null,
+          latency_ms: latencyMs,
+          cost_usd_est: costEst,
+          solver,
+          voice,
+          ey_extension_schema: {
+            version: "1.0.0-ps2-draft",
+            photo_ref: null,
+            blur_check_status: "PENDING_PS2_EXTENSION",
+            evidence_spans: [
+              { source: "solver", field: "sensor_temp_c", value: solver.sensor_temp_c, note: "Primary IoT reefer telemetry input (safe range 2.0C-8.0C)." },
+              { source: "solver", field: "staleness_weight", value: solver.staleness_weight, note: `Exponential decay from ping_age_sec=${solver.ping_age_sec}.` },
+              { source: "solver", field: "effective_slack_min", value: solver.effective_slack_min, note: `slack_min (${solver.slack_min}) - delay_min (${solver.delay_min}).` },
+              ...(voice.transcript ? [{ source: "voice", field: "transcript", value: voice.transcript, note: `voice_flag=${voice.voice_flag}, confidence=${voice.confidence}` }] : []),
+              ...(voice.spoken_temp_c !== null ? [{ source: "voice", field: "spoken_temp_c", value: voice.spoken_temp_c, note: `Delta vs sensor: ${voice.temp_delta_c}C.` }] : [])
+            ]
+          },
+          sns_alert_published: false,
+          _source: "local_fallback"
+        };
+      }
+
+      function setToast(message, kind) {
+        statusToast.textContent = message;
+        statusToast.className = "status-toast" + (kind ? " " + kind : "");
+      }
+
+      function updateModeBadge(isAws) {
+        modePill.className = "mode-pill " + (isAws ? "aws" : "local");
+        modeText.textContent = isAws ? "AWS Live API Connected" : "Local Fallback Engine";
+      }
+
+      function readFormPayload() {
+        const shipmentId = shipmentIdInput.value.trim() || "SHP-DEMO";
+        const fileName = state.selectedFile ? state.selectedFile.name : null;
+        const scenarioAudio = SCENARIOS[state.activeScenario]?.audio_key || null;
+        const spokenRaw = spokenTempInput.value.trim();
+        const confRaw = confidenceInput.value.trim();
+        const transcript = transcriptInput.value.trim();
+
+        return {
+          shipment_id: shipmentId,
+          scenario: state.activeScenario || "custom",
+          sensor_temp_c: Number(tempInput.value),
+          delay_min: Number(delayInput.value),
+          slack_min: Number(slackInput.value),
+          ping_age_sec: Number(pingAgeInput.value),
+          spoken_temp_c: spokenRaw === "" ? null : Number(spokenRaw),
+          confidence: confRaw === "" ? null : Number(confRaw),
+          transcript,
+          audio_key: fileName ? `raw-voice/${shipmentId}/${fileName}` : (transcript || spokenRaw !== "" ? (scenarioAudio || `raw-voice/${shipmentId}/browser-note.wav`) : null),
+          audio_filename: fileName,
+          audio_content_type: state.selectedFile?.type || "audio/wav",
+          request_upload_url: Boolean(fileName),
+          use_transcribe: useTranscribeCheck.checked
+        };
+      }
+
+      function applyScenarioToForm(key) {
+        const s = SCENARIOS[key];
+        if (!s) return;
+        state.activeScenario = key;
+        state.selectedFile = null;
+        wavUploadInput.value = "";
+        shipmentIdInput.value = s.shipment_id;
+        tempInput.value = s.sensor_temp_c;
+        delayInput.value = s.delay_min;
+        slackInput.value = s.slack_min;
+        pingAgeInput.value = s.ping_age_sec;
+        spokenTempInput.value = s.spoken_temp_c === null ? "" : s.spoken_temp_c;
+        confidenceInput.value = s.confidence === null ? "" : s.confidence;
+        transcriptInput.value = s.transcript;
+        useTranscribeCheck.checked = Boolean(s.use_transcribe);
+        wavMeta.textContent = s.audio_key ? `Audio key: ${s.audio_key}` : "Audio key: none (NO_AUDIO branch)";
+
+        document.querySelectorAll(".btn-scenario").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.scenario === key);
+        });
+      }
+
+      function flagClass(flag) {
+        if (flag === "THERMAL_BREACH" || flag === "VOICE_SENSOR_CONFLICT") return "flag-crit";
+        if (flag === "STALE_DATA" || flag === "LOW_CONFIDENCE_SPEECH" || flag === "VOICE_UNAVAILABLE_FALLBACK") return "flag-warn";
+        if (flag === "VOICE_ALIGNED") return "flag-safe";
+        return "flag-info";
+      }
+
+      function renderDossier(dossier) {
+        if (!dossier) return;
+        const solver = dossier.solver || {};
+        const voice = dossier.voice || {};
+        const ey = dossier.ey_extension_schema || {};
+
+        el("dossierSubtitle").textContent = `${dossier.shipment_id} \u2022 ${dossier.SK}`;
+        const badge = el("actionBadge");
+        badge.textContent = dossier.action;
+        badge.className = `action-badge action-${dossier.action}`;
+
+        el("decisionReason").textContent = dossier.reason;
+
+        const w = Number(dossier.staleness_weight ?? solver.staleness_weight ?? 0);
+        const slack = Number(dossier.effective_slack_min ?? solver.effective_slack_min ?? 0);
+        const temp = Number(solver.sensor_temp_c ?? 0);
+        const ageSec = Number(solver.ping_age_sec ?? 0);
+
+        el("metricStaleness").textContent = w.toFixed(3);
+        const slackEl = el("metricSlack");
+        slackEl.textContent = `${slack.toFixed(1)} m`;
+        slackEl.className = "metric-val " + (slack < 0 ? "crimson" : slack <= 20 ? "amber" : "emerald");
+
+        const tempEl = el("metricTemp");
+        tempEl.textContent = `${temp.toFixed(1)} \u00b0C`;
+        tempEl.className = "metric-val " + (temp < 2 || temp > 8 ? "crimson" : temp <= 2.8 || temp >= 6.2 ? "amber" : "emerald");
+
+        const vFlag = dossier.voice_flag || voice.voice_flag || "NO_AUDIO";
+        const voiceEl = el("metricVoice");
+        voiceEl.textContent = vFlag;
+        voiceEl.className = "metric-val " + (vFlag === "VOICE_SENSOR_CONFLICT" ? "crimson" : vFlag === "VOICE_ALIGNED" ? "emerald" : vFlag === "LOW_CONFIDENCE_SPEECH" ? "amber" : "telemetry");
+
+        const pct = Math.max(0, Math.min(100, w * 100));
+        const fill = el("stalenessFill");
+        fill.style.width = `${pct.toFixed(1)}%`;
+        fill.style.background = ageSec >= 1800 ? "var(--crimson)" : ageSec >= 900 ? "var(--amber)" : "var(--emerald)";
+        el("stalenessTrack").setAttribute("aria-valuenow", String(Math.round(pct)));
+        el("stalenessDetail").textContent = `${Math.round(ageSec)}s age \u2022 ${pct.toFixed(1)}% fresh`;
+
+        // Flags row
+        const flagsRow = el("flagsRow");
+        flagsRow.innerHTML = "";
+        const flags = Array.isArray(dossier.flags) ? dossier.flags : [];
+        if (flags.length === 0) {
+          const okChip = document.createElement("span");
+          okChip.className = "flag-chip flag-safe";
+          okChip.textContent = "NO_ALERT_FLAGS";
+          flagsRow.appendChild(okChip);
+        } else {
+          flags.forEach((f) => {
+            const chip = document.createElement("span");
+            chip.className = `flag-chip ${flagClass(f)}`;
+            chip.textContent = f;
+            flagsRow.appendChild(chip);
+          });
+        }
+        const voiceChip = document.createElement("span");
+        voiceChip.className = `flag-chip ${flagClass(vFlag)}`;
+        voiceChip.textContent = `VOICE:${vFlag}`;
+        flagsRow.appendChild(voiceChip);
+
+        // Voice summary
+        const vSummary = el("voiceSummary");
+        const spokenPart = voice.spoken_temp_c !== null && voice.spoken_temp_c !== undefined
+          ? `Spoken: ${Number(voice.spoken_temp_c).toFixed(1)}\u00b0C`
+          : "Spoken: none";
+        const confPart = voice.confidence !== null && voice.confidence !== undefined
+          ? `Conf: ${Number(voice.confidence).toFixed(2)}`
+          : "Conf: n/a";
+        vSummary.innerHTML = "";
+        const strong = document.createElement("strong");
+        strong.textContent = `Voice Branch (${spokenPart} \u2022 ${confPart}): `;
+        vSummary.appendChild(strong);
+        vSummary.appendChild(document.createTextNode(voice.note || "No voice note."));
+
+        // Rejected counterfactuals
+        const rejectedList = el("rejectedList");
+        rejectedList.innerHTML = "";
+        (dossier.rejected_actions || []).forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "rejected-item";
+          const code = document.createElement("span");
+          code.className = "rejected-code";
+          code.textContent = item.action;
+          const desc = document.createElement("span");
+          desc.textContent = item.reason;
+          row.append(code, desc);
+          rejectedList.appendChild(row);
+        });
+
+        // EY extension strip
+        el("eyStrip").textContent = `EY PS2 Extension: v${ey.version || "1.0.0-ps2-draft"} \u2022 blur_check_status: ${ey.blur_check_status || "PENDING_PS2_EXTENSION"} \u2022 evidence_spans: ${(ey.evidence_spans || []).length}`;
+
+        // Proof Drawer contents
+        const kv = el("proofKv");
+        kv.innerHTML = "";
+        const pairs = [
+          ["Source Mode", dossier._source === "aws_live" ? "AWS Live Step Functions + DynamoDB" : "Local Fallback Engine"],
+          ["executionArn", dossier.executionArn || "local-simulation (no AWS execution)"],
+          ["audio_key", dossier.audio_key || "none"],
+          ["DynamoDB PK", dossier.PK],
+          ["DynamoDB SK", dossier.SK],
+          ["latency_ms", `${dossier.latency_ms} ms`],
+          ["cost_usd_est", `$${Number(dossier.cost_usd_est || 0).toFixed(6)}`],
+          ["sns_alert_published", String(Boolean(dossier.sns_alert_published))],
+          ["signoff_required", String(Boolean(dossier.signoff_required))],
+          ["EY PS2 blur_check_status", ey.blur_check_status || "PENDING_PS2_EXTENSION"]
+        ];
+        pairs.forEach(([k, v]) => {
+          const kEl = document.createElement("div");
+          kEl.className = "proof-k";
+          kEl.textContent = k;
+          const vEl = document.createElement("div");
+          vEl.className = "proof-v";
+          vEl.textContent = v;
+          kv.append(kEl, vEl);
+        });
+
+        el("proofJsonPre").textContent = JSON.stringify(dossier, null, 2);
+      }
+
+      function renderTimeline() {
+        const count = state.history.length;
+        if (count === 0) return;
+
+        state.selectedIndex = Math.max(0, Math.min(count - 1, state.selectedIndex));
+        timelineSlider.min = "0";
+        timelineSlider.max = String(count - 1);
+        timelineSlider.value = String(state.selectedIndex);
+        timelineCounter.textContent = `Run ${state.selectedIndex + 1} of ${count}`;
+
+        el("tickStart").textContent = state.history[0].shipment_id;
+        el("tickCurrent").textContent = `#${state.selectedIndex + 1} ${state.history[state.selectedIndex].action}`;
+        el("tickEnd").textContent = state.history[count - 1].shipment_id;
+
+        timelineBody.innerHTML = "";
+        state.history.forEach((d, idx) => {
+          const tr = document.createElement("tr");
+          if (idx === state.selectedIndex) tr.className = "active-row";
+          const cells = [
+            String(idx + 1),
+            d.shipment_id,
+            d.scenario || "custom",
+            d.action,
+            `${Number(d.solver?.sensor_temp_c ?? 0).toFixed(1)}C`,
+            `${Number(d.effective_slack_min ?? 0).toFixed(1)}m`,
+            Number(d.staleness_weight ?? 0).toFixed(3),
+            d.voice_flag || "NO_AUDIO",
+            (d.flags || []).length ? d.flags.join(", ") : "none"
+          ];
+          cells.forEach((txt) => {
+            const td = document.createElement("td");
+            td.textContent = txt;
+            tr.appendChild(td);
+          });
+          tr.addEventListener("click", () => {
+            stopReplay();
+            state.selectedIndex = idx;
+            renderTimeline();
+          });
+          timelineBody.appendChild(tr);
+        });
+
+        renderDossier(state.history[state.selectedIndex]);
+      }
+
+      function stopReplay() {
+        if (state.replayTimer) {
+          clearInterval(state.replayTimer);
+          state.replayTimer = null;
+          playReplayBtn.textContent = "Play Replay";
+        }
+      }
+
+      function toggleReplay() {
+        if (state.replayTimer) {
+          stopReplay();
+          return;
+        }
+        playReplayBtn.textContent = "Pause Replay";
+        state.replayTimer = setInterval(() => {
+          state.selectedIndex = (state.selectedIndex + 1) % state.history.length;
+          renderTimeline();
+        }, 1600);
+      }
+
+      function openDrawer() {
+        proofDrawer.classList.add("open");
+        drawerBackdrop.classList.add("open");
+        proofDrawer.setAttribute("aria-hidden", "false");
+        drawerBackdrop.setAttribute("aria-hidden", "false");
+        openProofBtn.setAttribute("aria-expanded", "true");
+        closeProofBtn.focus();
+      }
+
+      function closeDrawer() {
+        proofDrawer.classList.remove("open");
+        drawerBackdrop.classList.remove("open");
+        proofDrawer.setAttribute("aria-hidden", "true");
+        drawerBackdrop.setAttribute("aria-hidden", "true");
+        openProofBtn.setAttribute("aria-expanded", "false");
+        openProofBtn.focus();
+      }
+
+      async function fetchLiveHistory(apiBase, shipmentId) {
+        const cleanBase = apiBase.replace(/\/+$/, "");
+        const url = `${cleanBase}/dossiers/${encodeURIComponent(shipmentId)}`;
+        const resp = await fetch(url, { method: "GET" });
+        if (!resp.ok) throw new Error(`GET ${url} failed (${resp.status})`);
+        return resp.json();
+      }
+
+      async function submitTriage(evt) {
+        evt.preventDefault();
+        stopReplay();
+        const payload = readFormPayload();
+        const apiBase = apiUrlInput.value.trim();
+
+        if (!apiBase) {
+          const dossier = buildLocalDossier(payload, 0);
+          state.history.push(dossier);
+          state.selectedIndex = state.history.length - 1;
+          updateModeBadge(false);
+          renderTimeline();
+          setToast(`Local dossier created: ${dossier.action} (${dossier.flags.length ? dossier.flags.join(", ") : "no alert flags"}).`, "ok");
+          return;
+        }
+
+        try {
+          setToast("Submitting event to AWS HTTP API...", "");
+          const cleanBase = apiBase.replace(/\/+$/, "");
+          const postResp = await fetch(`${cleanBase}/events`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!postResp.ok) throw new Error(`POST /events returned HTTP ${postResp.status}`);
+          const accepted = await postResp.json();
+
+          if (accepted.upload_url && state.selectedFile) {
+            setToast("Uploading WAV fixture to presigned S3 URL...", "");
+            await fetch(accepted.upload_url, {
+              method: "PUT",
+              headers: { "Content-Type": accepted.upload_content_type || "audio/wav" },
+              body: state.selectedFile
+            });
+          }
+
+          // Brief poll for Step Functions STANDARD execution completion
+          let fetched = null;
+          for (let attempt = 0; attempt < 6; attempt++) {
+            await new Promise((r) => setTimeout(r, 900));
+            const data = await fetchLiveHistory(cleanBase, payload.shipment_id);
+            const match = (data.dossiers || []).find((d) => d.run_id === accepted.run_id);
+            if (match) {
+              fetched = { ...match, executionArn: match.executionArn || accepted.executionArn, _source: "aws_live" };
+              break;
+            }
+          }
+
+          updateModeBadge(true);
+          if (fetched) {
+            state.history.push(fetched);
+            state.selectedIndex = state.history.length - 1;
+            renderTimeline();
+            setToast(`AWS dossier persisted (${fetched.SK}) \u2014 open AWS Proof Drawer to inspect.`, "ok");
+          } else {
+            const fallback = buildLocalDossier(payload, 0);
+            fallback.executionArn = accepted.executionArn || null;
+            fallback.audio_key = accepted.audio_key || fallback.audio_key;
+            fallback.SK = accepted.dynamodb_sk_preview || fallback.SK;
+            fallback._source = "aws_accepted_preview";
+            state.history.push(fallback);
+            state.selectedIndex = state.history.length - 1;
+            renderTimeline();
+            setToast("Execution accepted by AWS; displaying local preview while pipeline finishes. Click Fetch Live History to refresh.", "ok");
+          }
+        } catch (err) {
+          const dossier = buildLocalDossier(payload, 0);
+          state.history.push(dossier);
+          state.selectedIndex = state.history.length - 1;
+          updateModeBadge(false);
+          renderTimeline();
+          setToast(`AWS API unreachable (${err.message}). Fell back to local deterministic engine.`, "error");
+        }
+      }
+
+      // --- Web Speech API (optional browser capability) ---
+      function setupSpeechRecognition() {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          micBtn.disabled = true;
+          micBtn.title = "Web Speech API is not supported in this browser; type transcript or attach WAV fixture.";
+          micBtn.textContent = "Web Speech N/A";
+          return;
+        }
+        micBtn.addEventListener("click", () => {
+          if (state.listening && state.recognition) {
+            state.recognition.stop();
+            return;
+          }
+          const rec = new SpeechRec();
+          rec.lang = "en-US";
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          state.recognition = rec;
+          state.listening = true;
+          micBtn.classList.add("listening");
+          micBtn.textContent = "Stop Listening";
+          setToast("Listening for driver voice update...", "");
+
+          rec.onresult = (event) => {
+            const alt = event.results?.[0]?.[0];
+            if (!alt) return;
+            transcriptInput.value = alt.transcript;
+            confidenceInput.value = (alt.confidence ? alt.confidence.toFixed(2) : "0.75");
+            const extracted = extractTempFromTranscript(alt.transcript);
+            if (extracted !== null) spokenTempInput.value = String(extracted);
+            setToast(`Captured voice transcript (conf ${confidenceInput.value}).`, "ok");
+          };
+          rec.onerror = (event) => {
+            setToast(`Web Speech error: ${event.error}. Use text input or WAV upload.`, "error");
+          };
+          rec.onend = () => {
+            state.listening = false;
+            micBtn.classList.remove("listening");
+            micBtn.textContent = "Start Web Speech";
+          };
+          rec.start();
+        });
+      }
+
+      // --- Wire event listeners ---
+      document.querySelectorAll(".btn-scenario").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          applyScenarioToForm(btn.dataset.scenario);
+          const idx = state.history.findIndex((d) => d.scenario === btn.dataset.scenario);
+          if (idx >= 0) {
+            state.selectedIndex = idx;
+            renderTimeline();
+          }
+          setToast(`Loaded scenario: ${btn.dataset.scenario}. Click "Run Dispatch Triage" to append a new run.`, "");
+        });
+      });
+
+      el("triageForm").addEventListener("submit", submitTriage);
+      el("resetBtn").addEventListener("click", () => {
+        applyScenarioToForm("fog_delay_35m");
+        setToast("Inputs reset to Fog Delay (35 min) fixture.", "");
+      });
+
+      el("clearVoiceBtn").addEventListener("click", () => {
+        spokenTempInput.value = "";
+        confidenceInput.value = "";
+        transcriptInput.value = "";
+        state.selectedFile = null;
+        wavUploadInput.value = "";
+        wavMeta.textContent = "Audio key: none (NO_AUDIO branch)";
+      });
+
+      wavUploadInput.addEventListener("change", () => {
+        const file = wavUploadInput.files?.[0] || null;
+        state.selectedFile = file;
+        if (file) {
+          wavMeta.textContent = `Attached: ${file.name} (${file.size} bytes) \u2192 raw-voice/${shipmentIdInput.value.trim() || "SHP-DEMO"}/${file.name}`;
+        }
+      });
+
+      apiUrlInput.addEventListener("input", () => {
+        const val = apiUrlInput.value.trim();
+        try { localStorage.setItem("coldchain_api_url", val); } catch (_) {}
+        updateModeBadge(Boolean(val));
+      });
+
+      el("clearApiBtn").addEventListener("click", () => {
+        apiUrlInput.value = "";
+        try { localStorage.removeItem("coldchain_api_url"); } catch (_) {}
+        updateModeBadge(false);
+        setToast("Switched to local deterministic fallback engine.", "");
+      });
+
+      el("syncDossiersBtn").addEventListener("click", async () => {
+        const apiBase = apiUrlInput.value.trim();
+        const shipmentId = shipmentIdInput.value.trim() || "SHP-FOG-35M";
+        if (!apiBase) {
+          setToast("No API Base URL set; showing local replayable history.", "");
+          return;
+        }
+        try {
+          const data = await fetchLiveHistory(apiBase, shipmentId);
+          const list = (data.dossiers || []).slice().reverse().map((d) => ({ ...d, _source: "aws_live" }));
+          if (list.length === 0) {
+            setToast(`No DynamoDB dossiers found yet for ${shipmentId}.`, "");
+            return;
+          }
+          state.history = list;
+          state.selectedIndex = list.length - 1;
+          updateModeBadge(true);
+          renderTimeline();
+          setToast(`Loaded ${list.length} live dossier(s) from DynamoDB for ${shipmentId}.`, "ok");
+        } catch (err) {
+          updateModeBadge(false);
+          setToast(`History fetch failed (${err.message}); keeping local fallback history.`, "error");
+        }
+      });
+
+      timelineSlider.addEventListener("input", () => {
+        stopReplay();
+        state.selectedIndex = Number(timelineSlider.value);
+        renderTimeline();
+      });
+
+      el("prevRunBtn").addEventListener("click", () => {
+        stopReplay();
+        state.selectedIndex = Math.max(0, state.selectedIndex - 1);
+        renderTimeline();
+      });
+
+      el("nextRunBtn").addEventListener("click", () => {
+        stopReplay();
+        state.selectedIndex = Math.min(state.history.length - 1, state.selectedIndex + 1);
+        renderTimeline();
+      });
+
+      playReplayBtn.addEventListener("click", toggleReplay);
+      openProofBtn.addEventListener("click", openDrawer);
+      closeProofBtn.addEventListener("click", closeDrawer);
+      drawerBackdrop.addEventListener("click", closeDrawer);
+
+      document.addEventListener("keydown", (evt) => {
+        if (evt.key === "Escape" && proofDrawer.classList.contains("open")) closeDrawer();
+      });
+
+      copyJsonBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(el("proofJsonPre").textContent);
+          setToast("Copied raw dossier JSON to clipboard.", "ok");
+        } catch (_) {
+          setToast("Clipboard unavailable; select JSON in the Proof Drawer manually.", "error");
+        }
+      });
+
+      // --- Seed initial timeline with all 3 fixture scenarios ---
+      try {
+        const savedApi = localStorage.getItem("coldchain_api_url");
+        if (savedApi) {
+          apiUrlInput.value = savedApi;
+          updateModeBadge(true);
+        }
+      } catch (_) {}
+
+      state.history = [
+        buildLocalDossier(SCENARIOS.fog_delay_35m, 180000),
+        buildLocalDossier(SCENARIOS.stale_ping_45m, 90000),
+        buildLocalDossier(SCENARIOS.voice_conflict, 5000)
+      ];
+      state.selectedIndex = 0;
+      applyScenarioToForm("fog_delay_35m");
+      setupSpeechRecognition();
+      renderTimeline();
+    })();
+  </script>
+</body>
+</html>

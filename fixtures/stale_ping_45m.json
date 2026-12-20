@@ -1,0 +1,19 @@
+{
+  "shipment_id": "SHP-STALE-45M",
+  "scenario": "stale_ping_45m",
+  "label": "Stale Ping (45 min)",
+  "description": "Telemetry blackout for 45 minutes (2700s) drops staleness_weight to 0.223 with tight remaining slack.",
+  "origin_hub": "HUB-PUNE-E",
+  "dest_hub": "HUB-MUMBAI-C",
+  "cargo_class": "mRNA Vaccines (2C-8C)",
+  "sensor_temp_c": 6.1,
+  "delay_min": 20,
+  "slack_min": 32,
+  "ping_age_sec": 2700,
+  "spoken_temp_c": null,
+  "confidence": null,
+  "transcript": "",
+  "audio_key": null,
+  "use_transcribe": false,
+  "photo_ref": null
+}
