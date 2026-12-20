@@ -1,7 +1,7 @@
 # ColdChain-Sync
 
 **Serverless Cold-Chain Dispatch Triage & Human-in-the-Loop Dossier Engine**  
-Built for **AWS Winter Hacks** (primary) with a versioned **EY Techathon 7.0 PS2** extension schema.
+Built for **AWS Winter Hacks** with optional forward-compatible extension metadata.
 
 > **Review-Ready Draft — Human Sign-Off Required.**  
 > ColdChain-Sync never auto-approves dispatch actions. Every persisted dossier sets `signoff_required = true` and preserves counterfactual alternatives alongside explicit conflict and staleness flags.
@@ -46,7 +46,7 @@ AWS Step Functions (STANDARD)
 Finalize Lambda (lambdas/finalize/app.py)
   - Merges parallel branches into single dossier
   - Computes latency_ms and cost_usd_est
-  - Attaches signoff_required = true and ey_extension_schema (v1.0-ps2-draft)
+  - Attaches signoff_required = true and optional extension_metadata (v1.0.0)
   - Writes DynamoDB item (PK=SHIPMENT#<id>, SK=TS#<ms>#<run_id>)
   - Publishes SNS alert when flags is non-empty
 ```
@@ -128,15 +128,15 @@ After deployment, copy the `ApiUrl` stack output into the **API Base URL** field
 
 ---
 
-## EY Techathon 7.0 PS2 Extension Notes
+## Optional Extension Metadata
 
 Every dossier persisted by `lambdas/finalize/app.py` includes a versioned forward-compatible field:
 
 ```json
-"ey_extension_schema": {
-  "version": "1.0.0-ps2-draft",
+"extension_metadata": {
+  "version": "1.0.0",
+  "status": "OPTIONAL_DISABLED",
   "photo_ref": null,
-  "blur_check_status": "PENDING_PS2_EXTENSION",
   "evidence_spans": [
     {
       "source": "solver",
@@ -148,14 +148,14 @@ Every dossier persisted by `lambdas/finalize/app.py` includes a versioned forwar
 }
 ```
 
-Future PS2 work can attach S3 visual inspection keys to `photo_ref`, populate blur/tamper quality scores in `blur_check_status` (without modifying core dispatch history keys), and append bounding-box or OCR citations to `evidence_spans`.
+Future optional integrations can attach S3 visual inspection keys to `photo_ref`, update `status` (without modifying core dispatch history keys), and append bounding-box or OCR citations to `evidence_spans`.
 
 ---
 
 ## Limitations
 
 - **Amazon Transcribe is asynchronous**: When `use_transcribe=true` and an S3 object exists under `raw-voice/`, the voice Lambda initiates a Transcribe job (returning `transcribe_job_name` and `transcribe_status`) and falls back gracefully without polling or blocking the Step Functions dispatch window. Real-time spoken evaluation in the SPA uses browser Web Speech API or fixture transcripts.
-- **No heavy ML / vision weights**: Blur detection and OCR are intentionally deferred via `ey_extension_schema` to keep cold starts fast and local setup dependency-free.
+- **No heavy ML / vision weights**: Optional visual checks and OCR are disabled by default via `extension_metadata` to keep cold starts fast and local setup dependency-free.
 - **Single-region prototype**: `infra/template.yaml` targets one AWS region and uses `PAY_PER_REQUEST` DynamoDB billing with a 30-day S3 expiration rule on `raw-voice/`.
 - **Demo authentication**: The HTTP API is unauthenticated for hackathon demo ease. Add an IAM, JWT, or Cognito authorizer before any production deployment.
 - **Manual sign-off workflow**: Sign-off is surfaced as a mandatory review state (`signoff_required=true`); recording cryptographically signed operator approvals is a post-hackathon roadmap item.

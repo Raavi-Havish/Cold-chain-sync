@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
   ColdChain-Sync (AWS Winter Hacks) - Serverless cold-chain dispatch triage and
-  human-in-the-loop dossier engine with EY Techathon 7.0 PS2 extension schema.
+  human-in-the-loop dossier engine with optional forward-compatible extension metadata.
 
 Parameters:
   AllowedOrigin:
@@ -182,7 +182,7 @@ Resources:
     Properties:
       CodeUri: ../lambdas/finalize/
       Handler: app.lambda_handler
-      Description: Merges parallel branches, persists dossier with EY PS2 schema, and publishes SNS alerts.
+      Description: Merges parallel branches, persists dossier with optional extension metadata, and publishes SNS alerts.
       Environment:
         Variables:
           DOSSIER_TABLE: !Ref DossierTable

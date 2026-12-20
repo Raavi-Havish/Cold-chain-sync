@@ -1,7 +1,7 @@
 """ColdChain-Sync Finalize Lambda.
 
 Merges parallel solver and voice branch outputs, computes latency_ms and cost_usd_est,
-attaches mandatory human sign-off metadata and EY Techathon 7.0 PS2 extension schema,
+attaches mandatory human sign-off metadata and optional forward-compatible extension metadata,
 persists the dossier to DynamoDB (PK=SHIPMENT#<id>, SK=TS#<ms>#<run_id>), and publishes
 an SNS alert whenever flags is non-empty.
 """
@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-EY_EXTENSION_VERSION = "1.0.0-ps2-draft"
+EXTENSION_SCHEMA_VERSION = "1.0.0"
 DEFAULT_BASE_COST_USD = 0.00042
 TRANSCRIBE_COST_EST_USD = 0.006
 
@@ -141,10 +141,10 @@ def build_dossier(
     transcribe_started = voice_res.get("transcribe_status") == "STARTED"
     cost_usd_est = round(base_cost_usd_est + (TRANSCRIBE_COST_EST_USD if transcribe_started else 0.0), 6)
 
-    ey_extension_schema = {
-        "version": EY_EXTENSION_VERSION,
+    extension_metadata = {
+        "version": EXTENSION_SCHEMA_VERSION,
+        "status": "OPTIONAL_DISABLED",
         "photo_ref": event.get("photo_ref"),
-        "blur_check_status": "PENDING_PS2_EXTENSION",
         "evidence_spans": _build_evidence_spans(solver_res, voice_res),
     }
 
@@ -178,7 +178,7 @@ def build_dossier(
         "cost_usd_est": cost_usd_est,
         "solver": solver_res,
         "voice": voice_res,
-        "ey_extension_schema": ey_extension_schema,
+        "extension_metadata": extension_metadata,
         "sns_alert_published": False,
     }
     return dossier

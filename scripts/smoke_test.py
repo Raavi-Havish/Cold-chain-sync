@@ -80,7 +80,7 @@ def main() -> None:
     assert d_fog["signoff_required"] is True
     assert d_fog["PK"] == "SHIPMENT#SHP-FOG-35M"
     assert d_fog["SK"] == "TS#1734700000000#run-fog"
-    assert d_fog["ey_extension_schema"]["blur_check_status"] == "PENDING_PS2_EXTENSION"
+    assert d_fog["extension_metadata"]["status"] == "OPTIONAL_DISABLED"
     assert d_fog["sns_alert_published"] is False  # no alert flags
 
     # 2. Fixture: stale_ping_45m
