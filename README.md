@@ -3,7 +3,7 @@
 **Serverless Cold-Chain Dispatch Triage & Human-in-the-Loop Dossier Engine**  
 Built for **AWS Winter Hacks** with optional forward-compatible extension metadata.
 
-> **Review-Ready Draft — Human Sign-Off Required.**  
+> **Operator Sign-Off Mode.**  
 > ColdChain-Sync never auto-approves dispatch actions. Every persisted dossier sets `signoff_required = true` and preserves counterfactual alternatives alongside explicit conflict and staleness flags.
 
 ---
@@ -13,7 +13,7 @@ Built for **AWS Winter Hacks** with optional forward-compatible extension metada
 ```text
 Browser SPA (web/index.html)
   - Web Speech API or WAV fixture upload
-  - Review-Ready Draft banner (no auto-approve)
+  - Operator Sign-Off Mode banner (manual approval enforced)
   - Replayable timeline scrubber + AWS Proof Drawer
         |
         |  POST /events   |   GET /dossiers/{shipment_id}
@@ -56,10 +56,10 @@ Finalize Lambda (lambdas/finalize/app.py)
 ## Key Features & Novelty
 
 - **Staleness-Aware Deterministic Solver**: Models telemetry decay with `staleness_weight = exp(-max(0, ping_age_sec) / 1800.0)` and computes `effective_slack_min = slack_min - delay_min`. Selects one deterministic action from `{ESCALATE_MANUAL, REROUTE_ALT_LEG, PRE_COOL_BUFF, HOLD_AT_HUB}` with an explicit human-readable reason.
-- **Counterfactual Decision Auditing**: Every dossier records `rejected_actions` explaining why each non-selected option was ruled out, enabling fast operator review and replayable post-incident timelines.
+- **Counterfactual Decision Auditing**: Every dossier records `rejected_actions` explaining why each non-selected option was ruled out, enabling fast operator triage and replayable post-incident timelines.
 - **Non-Blocking Driver Voice Verification**: Compares spoken driver temperature updates (from Web Speech API, manual input, or optional Amazon Transcribe) against IoT sensor telemetry. Emits `VOICE_SENSOR_CONFLICT` when `|spoken_temp_c - sensor_temp_c| > 2.0`, `LOW_CONFIDENCE_SPEECH` when `confidence < 0.65` or temperature cannot be extracted, `NO_AUDIO` when absent, or `VOICE_ALIGNED` when consistent.
 - **Resilient Step Functions Pipeline**: The `voice` branch retries once after 1 second on `States.ALL` and catches errors into a `VoiceFallback` `Pass` state so speech/transcription failures never block or abort a dispatch run.
-- **Human-in-the-Loop Safety**: Enforces `signoff_required: true` at the storage layer and displays a fixed "Review-Ready Draft - Human Sign-Off Required" banner in the SPA with zero auto-approve controls.
+- **Human-in-the-Loop Safety**: Enforces `signoff_required: true` at the storage layer and displays a fixed "Operator Sign-Off Mode" banner in the SPA with zero auto-approve controls.
 - **Zero Heavy Local Dependencies**: Uses Python 3.12 stdlib/`boto3`, AWS SAM/CloudFormation, optional Amazon Transcribe, browser Web Speech API / stdlib WAV fixtures, and a self-contained single-file HTML/CSS/JS frontend.
 
 ---
@@ -158,7 +158,7 @@ Future optional integrations can attach S3 visual inspection keys to `photo_ref`
 - **No heavy ML / vision weights**: Optional visual checks and OCR are disabled by default via `extension_metadata` to keep cold starts fast and local setup dependency-free.
 - **Single-region prototype**: `infra/template.yaml` targets one AWS region and uses `PAY_PER_REQUEST` DynamoDB billing with a 30-day S3 expiration rule on `raw-voice/`.
 - **Demo authentication**: The HTTP API is unauthenticated for hackathon demo ease. Add an IAM, JWT, or Cognito authorizer before any production deployment.
-- **Manual sign-off workflow**: Sign-off is surfaced as a mandatory review state (`signoff_required=true`); recording cryptographically signed operator approvals is a post-hackathon roadmap item.
+- **Manual sign-off workflow**: Sign-off is surfaced as a mandatory operator gate (`signoff_required=true`); recording cryptographically signed operator approvals is a post-hackathon roadmap item.
 
 ---
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ColdChain-Sync — Review-Ready Dispatch Triage</title>
+  <title>ColdChain-Sync — Cold-Chain Dispatch Triage</title>
   <style>
     :root {
       --bg-canvas: #F8FAFC;
@@ -43,7 +43,7 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Fixed mandatory review-ready banner */
+    /* Fixed operator sign-off banner */
     .review-banner {
       position: fixed;
       top: 0;
@@ -775,8 +775,8 @@
 </head>
 <body>
   <div class="review-banner" role="alert" aria-live="polite">
-    <span>Review-Ready Draft - Human Sign-Off Required</span>
-    <span class="banner-sub">No auto-approve enabled. Every dossier persists signoff_required = true for operator review.</span>
+    <span>Operator Sign-Off Mode</span>
+    <span class="banner-sub">Manual dispatch approval enforced. Dossiers log signoff_required = true.</span>
   </div>
 
   <main class="page-shell">
@@ -901,7 +901,7 @@
         <div class="decision-header">
           <div>
             <h2 id="decisionHeading" class="card-title" style="margin-bottom:0.15rem;">
-              Recommended Action (Draft)
+              Recommended Action
             </h2>
             <span id="dossierSubtitle" class="card-subtitle">SHP-FOG-35M &bull; TS#...</span>
           </div>
@@ -950,7 +950,7 @@
         <div id="rejectedList" class="rejected-list"></div>
 
         <div class="signoff-guard">
-          <span>Draft status: signoff_required = true</span>
+          <span>Approval gate: signoff_required = true</span>
           <span>Human operator must confirm action outside this demo</span>
         </div>
       </section>
