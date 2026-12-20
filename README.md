@@ -1,3 +1,4 @@
+Note: This is only a prototype built with the help of various tools and doesn't constitute the complete product at the current level although it is being upgraded for actual deployment, regarding which ,it is appropriate to contact us.
 # ColdChain-Sync
 
 **Serverless Cold-Chain Dispatch Triage & Human-in-the-Loop Dossier Engine**  
